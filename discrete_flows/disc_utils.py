@@ -5,6 +5,7 @@ Which is introduced and explained in the paper: https://arxiv.org/abs/1905.10347
 And modified for PyTorch. 
 """
 import torch
+import torch.fft
 import torch.nn.functional as F
 from torch import nn
 import numpy as np
@@ -114,14 +115,11 @@ def one_hot_add(inputs, shift):
     Returns:
         Tensor of same shape and dtype as inputs.
     """
-    inputs = torch.stack((inputs, torch.zeros_like(inputs)), dim = -1)
-    shift = torch.stack((shift, torch.zeros_like(shift)), dim = -1)
-    inputs_fft = torch.fft(inputs, 1) #ignore last and first dimension to do batched fft
-    shift_fft = torch.fft(shift, 1)
-    result_fft_real = inputs_fft[...,0]*shift_fft[...,0] - inputs_fft[...,1]*shift_fft[...,1]
-    result_fft_imag = inputs_fft[...,0]*shift_fft[...,1] + inputs_fft[...,1]*shift_fft[...,0]
-    result_fft = torch.stack((result_fft_real,result_fft_imag), dim = -1)
-    return torch.ifft(result_fft, 1)[...,0] #return only the real part
+    # circular convolution over the vocab dimension via the FFT. torch.fft()
+    # and torch.ifft() were removed in PyTorch 1.8 in favour of torch.fft.*
+    inputs_fft = torch.fft.fft(inputs, dim=-1)
+    shift_fft = torch.fft.fft(shift, dim=-1)
+    return torch.fft.ifft(inputs_fft * shift_fft, dim=-1).real #return only the real part
 
 def one_hot_multiply(inputs, scale):
     """Performs (inputs * scale) % vocab_size in the one-hot space.
